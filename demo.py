@@ -113,16 +113,20 @@ def run(name: str, lang: str = "ru") -> dict:
                 else:
                     status = send_next(db, received.append)
 
-                steps.append({
-                    "label": labels[action],
-                    "detail": details[status],
-                    "status": status,
-                    "orders": db.execute("SELECT COUNT(*) FROM orders").fetchone()[0],
-                    "pending": db.execute(
-                        "SELECT COUNT(*) FROM outbox WHERE sent = 0"
-                    ).fetchone()[0],
-                    "received": received.copy(),
-                })
+                steps.append(
+                    {
+                        "label": labels[action],
+                        "detail": details[status],
+                        "status": status,
+                        "orders": db.execute("SELECT COUNT(*) FROM orders").fetchone()[
+                            0
+                        ],
+                        "pending": db.execute(
+                            "SELECT COUNT(*) FROM outbox WHERE sent = 0"
+                        ).fetchone()[0],
+                        "received": received.copy(),
+                    }
+                )
     return {"id": name, "title": title, "steps": steps}
 
 
@@ -130,21 +134,32 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", choices=SCENARIOS)
     parser.add_argument("--json", action="store_true", help="Export all step snapshots")
-    parser.add_argument("--lang", choices=("ru", "en"), default="ru", help="Output language (default: ru)")
+    parser.add_argument(
+        "--lang",
+        choices=("ru", "en"),
+        default="ru",
+        help="Output language (default: ru)",
+    )
     args = parser.parse_args()
-    traces = [run(name, args.lang) for name in ([args.scenario] if args.scenario else SCENARIOS)]
+    traces = [
+        run(name, args.lang)
+        for name in ([args.scenario] if args.scenario else SCENARIOS)
+    ]
     if args.json:
         print(json.dumps(traces, ensure_ascii=False, indent=2))
         return
     orders, pending, received = (
-        ("orders", "pending", "received IDs") if args.lang == "en"
+        ("orders", "pending", "received IDs")
+        if args.lang == "en"
         else ("заявок", "в очереди", "получены номера")
     )
     for trace in traces:
         print(f"\n{trace['title']}")
         for step in trace["steps"]:
-            print(f"{step['label']:<29} {orders} {step['orders']} | "
-                  f"{pending} {step['pending']} | {received} {step['received']}")
+            print(
+                f"{step['label']:<29} {orders} {step['orders']} | "
+                f"{pending} {step['pending']} | {received} {step['received']}"
+            )
 
 
 if __name__ == "__main__":

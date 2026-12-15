@@ -35,7 +35,9 @@ def database(path: Path):
         db.close()
 
 
-def confirm(db: sqlite3.Connection, update_id: int, draft_id: int, revision: int) -> str:
+def confirm(
+    db: sqlite3.Connection, update_id: int, draft_id: int, revision: int
+) -> str:
     """Persist the event, accepted order and pending notification as one unit."""
     # Acquire the write lock before reading the draft. No network calls here.
     db.execute("BEGIN IMMEDIATE")
@@ -56,7 +58,9 @@ def confirm(db: sqlite3.Connection, update_id: int, draft_id: int, revision: int
                 (draft_id, revision),
             )
             if order.rowcount:
-                db.execute("INSERT INTO outbox(order_id) VALUES (?)", (order.lastrowid,))
+                db.execute(
+                    "INSERT INTO outbox(order_id) VALUES (?)", (order.lastrowid,)
+                )
                 status = "created"
             else:
                 status = "already_confirmed"

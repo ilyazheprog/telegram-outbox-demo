@@ -63,7 +63,7 @@ class DeliveryTests(unittest.TestCase):
         def offline(_):
             raise ConnectionError("offline")
 
-        received = []
+        received: list[int] = []
         with database(self.path) as db:
             confirm(db, 11, 1, 1)
             with self.assertRaises(ConnectionError):
@@ -102,7 +102,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM outbox").fetchone()[0], 1)
 
     def test_separate_drafts_produce_separate_orders(self):
-        received = []
+        received: list[int] = []
         with database(self.path) as db:
             db.execute("INSERT INTO drafts VALUES (2, 1)")
             self.assertEqual(confirm(db, 11, 1, 1), "created")

@@ -50,3 +50,31 @@ jobs:
               assert final["orders"] == 1 and final["pending"] == 0, trace
               assert final["received"] == expected[trace["id"]], trace
           PY
+
+  quality:
+    name: Quality checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check both READMEs
+        run: npx --yes markdownlint-cli2@0.24.2 README.md README.ru.md
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install analysis tools
+        run: python -m pip install ruff==0.17.7 mypy==2.4.1
+      - name: Lint, formatting and types
+        run: |
+          ruff check --select E4,E7,E9,F,I,B,UP --target-version py310 .
+          ruff format --check --target-version py310 .
+          mypy --check-untyped-defs --warn-unused-ignores .
