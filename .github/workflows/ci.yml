@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Run SQLite tests
+        run: python -m unittest -v
+      - name: Run all scenarios and verify the JSON export
+        run: |
+          python demo.py
+          python demo.py --json > "$RUNNER_TEMP/traces.json"
+          python - "$RUNNER_TEMP/traces.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          traces = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          expected = {"double": [1], "edit": [1], "restart": [1], "lost": [1, 1]}
+          assert len(traces) == len(expected)
+          assert {trace["id"] for trace in traces} == set(expected)
+          for trace in traces:
+              final = trace["steps"][-1]
+              assert final["orders"] == 1 and final["pending"] == 0, trace
+              assert final["received"] == expected[trace["id"]], trace
+          PY
