@@ -1,14 +1,16 @@
-# Одна заявка, два сообщения в Telegram
+**English** · [Русский](README.ru.md)
+
+# One order, two Telegram notifications
 
 [![CI](https://github.com/ilyazheprog/telegram-outbox-demo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ilyazheprog/telegram-outbox-demo/actions/workflows/ci.yml)
 
-Клиент нажал кнопку дважды. Или менеджер получил уведомление, а бот не дождался ответа и отправил его повторно. В обоих случаях сообщения похожи, но причины разные.
+A customer taps Confirm twice. In a different incident, the bot delivers a notification but never receives the acknowledgment. Both can look like duplicate orders. This Python example lets you inspect the SQLite state after each step and see where a duplicate can still occur.
 
-Этот учебный проект показывает, что сохраняется в SQLite после каждого шага. При потере ответа менеджер получит два уведомления с одним номером заказа. Можно [пройти сценарии в браузере](https://ilyazheprog.com/blog/telegram-bots#outbox) или запустить код локально.
+[Read the walkthrough](https://ilyazheprog.com/en/blog/telegram-bots) · [Interactive demo in Russian](https://ilyazheprog.com/blog/telegram-bots#outbox)
 
-## Запуск
+## Run offline
 
-Нужны Python 3.10+ и стандартный модуль `sqlite3`. В GitHub Actions тесты и проверка экспорта JSON запускаются на Python 3.10–3.15 при каждом push и pull request. Проверку можно запустить вручную на вкладке Actions. Для каждого сценария создаётся временная база. Внешних зависимостей и сетевых запросов нет. Токен бота не нужен.
+Use Python 3.10+ with the standard sqlite3 module. Each scenario creates a temporary database. No Telegram token, dependencies or network connection are required. GitHub Actions runs the tests and verifies the JSON output on Python 3.10–3.15.
 
 ```sh
 git clone https://github.com/ilyazheprog/telegram-outbox-demo.git
@@ -17,45 +19,40 @@ python3 demo.py
 python3 -m unittest -v
 ```
 
-Можно выбрать один сценарий или получить все результаты в JSON.
+Run a specific scenario or export all traces as JSON.
 
 ```sh
 python3 demo.py --scenario lost
 python3 demo.py --json
 ```
 
-| Сценарий | Что происходит | Заявки | Номера у получателя |
+| Scenario | What happens | Orders | IDs received |
 | --- | --- | ---: | --- |
-| `double` | Одно событие приходит дважды, затем пользователь ещё раз нажимает кнопку | 1 | [1] |
-| `edit` | Клиент исправляет заявку, нажимает старую кнопку и подтверждает новую версию | 1 | [1] |
-| `restart` | После записи заказа соединение с базой закрывается и открывается заново | 1 | [1] |
-| `lost` | Получатель принял сообщение, но подтверждение доставки потерялось | 1 | [1, 1] |
+| double | One event arrives twice, followed by another button tap | 1 | [1] |
+| edit | The customer edits a draft, clicks an obsolete button, then confirms the new revision | 1 | [1] |
+| restart | The database closes and reopens after the order is committed | 1 | [1] |
+| lost | The recipient accepts the message but the acknowledgment is lost | 1 | [1, 1] |
 
-## Что проверяет пример
+## Where the transaction ends
 
-В [outbox.py](outbox.py) функция `confirm` открывает транзакцию через `BEGIN IMMEDIATE`. Это даёт одному писателю возможность проверить версию черновика и сохранить результат до того, как второй начнёт свою запись.
+In [outbox.py](outbox.py), confirm acquires a write lock with BEGIN IMMEDIATE before reading the draft. The primary key on events.update_id filters repeated delivery of the same event. A revision check rejects old buttons. The unique constraint on orders.draft_id prevents two different taps from creating two orders.
 
-- Первичный ключ `events.update_id` отсекает повторную обработку одного события.
-- Номер версии отсекает старую кнопку после редактирования.
-- Ограничение `UNIQUE` на `orders.draft_id` разрешает один заказ на черновик, даже если нажатия пришли с разными номерами событий.
-- Заявка и задание на отправку попадают в одну транзакцию. Если вставить задание не удалось, откатываются также заказ и запись о событии.
+The order and its pending notification share a transaction. If writing the notification fails, the event and order roll back as well. A separate sender calls send_next and marks the task as sent only after the send function returns successfully.
 
-Так устроен transactional outbox. Отдельная функция `send_next` читает очередь. После успешного возврата из функции отправки она помечает запись как выполненную.
+## Why a retry can still deliver twice
 
-## Где остаётся повтор
+In [demo.py](demo.py) the recipient keeps a list of IDs outside SQLite. The lost scenario appends an ID and then raises TimeoutError.
 
-В [demo.py](demo.py) получатель хранит номера в списке вне SQLite. В сценарии `lost` функция сначала добавляет номер, а потом выдаёт `TimeoutError`.
-
-| Шаг | Заявок в базе | Ожидают отправки | Полученные номера |
+| Step | Orders | Pending | IDs received |
 | --- | ---: | ---: | --- |
-| Подтверждение заявки | 1 | 1 | [] |
-| Потеря ответа | 1 | 1 | [1] |
-| Повторное открытие базы | 1 | 1 | [1] |
-| Повторная отправка | 1 | 0 | [1, 1] |
-| Проверка пустой очереди | 1 | 0 | [1, 1] |
+| Confirm order | 1 | 1 | [] |
+| Lose acknowledgment | 1 | 1 | [1] |
+| Reopen database | 1 | 1 | [1] |
+| Retry | 1 | 0 | [1, 1] |
+| Check empty queue | 1 | 0 | [1, 1] |
 
-Если поменять порядок действий и выбросить ошибку до записи в список, получатель увидит только одно сообщение после повтора. В [тестах](test_outbox.py) есть оба варианта, а также ошибка записи в очередь и одновременное подтверждение из двух соединений.
+If the timeout occurs before the recipient appends the ID, the retry delivers only one copy. [Tests](test_outbox.py) cover both cases, a failed outbox insert and simultaneous confirmations from separate connections.
 
-## Границы модели
+## Scope
 
-Здесь один отправитель и один тип уведомления на заказ. Повторы запускаются явно. Перезапуск моделируется закрытием и открытием файла базы. Реальный Telegram API не вызывается. Для нескольких отправителей понадобится координация обработки очереди. В систему, которая по сообщению создаёт сделку, стоит передавать постоянный идентификатор заказа и проверять его уникальность на стороне получателя.
+This example uses one sender and one notification type per order. Retries are explicit. Reopening the SQLite file simulates a restart. Multiple workers would need to coordinate claims. A downstream CRM can use a stable order ID to prevent duplicate deals. The [CRM webhook demo](https://github.com/ilyazheprog/crm-webhook-demo) shows how the receiver handles duplicates.
