@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
 
-from demo import run
+from demo import SCENARIOS, run
 from outbox import confirm, database, send_next
 
 
@@ -44,6 +44,20 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual([s["orders"] for s in steps], [1] * 5)
         self.assertEqual([s["pending"] for s in steps], [1, 1, 1, 0, 0])
         self.assertEqual([s["received"] for s in steps], [[], [1], [1], [1, 1], [1, 1]])
+
+    def test_language_only_changes_descriptions(self):
+        for name in SCENARIOS:
+            with self.subTest(scenario=name):
+                ru, en = run(name), run(name, "en")
+                self.assertEqual(ru["id"], en["id"])
+                self.assertTrue(en["title"].isascii())
+                self.assertNotEqual(ru["title"], en["title"])
+                for original, translated in zip(ru["steps"], en["steps"], strict=True):
+                    for key in ("label", "detail"):
+                        text = translated.pop(key)
+                        self.assertTrue(text and text.isascii())
+                        self.assertNotEqual(original.pop(key), text)
+                    self.assertEqual(original, translated)
 
     def test_failure_before_acceptance(self):
         def offline(_):

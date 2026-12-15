@@ -40,8 +40,46 @@ DETAILS = {
 }
 
 
-def run(name: str) -> dict:
+EN_TITLES = {
+    "double": "Double tap",
+    "edit": "Old button",
+    "restart": "Restart",
+    "lost": "Lost reply",
+}
+
+EN_LABELS = {
+    "confirm": "Customer taps Send",
+    "replay": "Event #11 arrives again",
+    "click": "Customer taps again",
+    "edit": "Customer changes the deadline",
+    "updated": "Customer confirms the new draft",
+    "send": "Notify the manager",
+    "timeout": "The reply gets lost",
+    "retry": "Retry delivery",
+    "restart": "Restart the bot",
+    "check": "Check the queue",
+}
+
+EN_DETAILS = {
+    "created": "One transaction saved order #1 and queued its notification.",
+    "duplicate_event": "The bot already processed event #11. The database stays unchanged.",
+    "already_confirmed": "Event #12 has a new ID, but this draft already has an order.",
+    "edited": "The draft is now at revision 2. The old button still points to revision 1.",
+    "stale_draft": "This button refers to an older revision. The bot rejects the order.",
+    "sent": "The manager received a message about order #1. The bot marked the job as sent.",
+    "timeout": "The manager got the message. The bot never got a reply, so the job stays queued.",
+    "reopened": "The bot reopened SQLite. Both the order and the delivery job are still there.",
+    "idle": "The queue is empty. Running the sender again delivers nothing.",
+}
+
+
+def run(name: str, lang: str = "ru") -> dict:
     title, actions = SCENARIOS[name]
+    labels, details = LABELS, DETAILS
+    if lang == "en":
+        title, labels, details = EN_TITLES[name], EN_LABELS, EN_DETAILS
+    elif lang != "ru":
+        raise ValueError(f"Unknown language: {lang}")
     received = []  # Independent recipient, deliberately outside the bot's database.
     steps = []
 
@@ -76,8 +114,8 @@ def run(name: str) -> dict:
                     status = send_next(db, received.append)
 
                 steps.append({
-                    "label": LABELS[action],
-                    "detail": DETAILS[status],
+                    "label": labels[action],
+                    "detail": details[status],
                     "status": status,
                     "orders": db.execute("SELECT COUNT(*) FROM orders").fetchone()[0],
                     "pending": db.execute(
@@ -92,16 +130,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", choices=SCENARIOS)
     parser.add_argument("--json", action="store_true", help="Export all step snapshots")
+    parser.add_argument("--lang", choices=("ru", "en"), default="ru", help="Output language (default: ru)")
     args = parser.parse_args()
-    traces = [run(name) for name in ([args.scenario] if args.scenario else SCENARIOS)]
+    traces = [run(name, args.lang) for name in ([args.scenario] if args.scenario else SCENARIOS)]
     if args.json:
         print(json.dumps(traces, ensure_ascii=False, indent=2))
         return
+    orders, pending, received = (
+        ("orders", "pending", "received IDs") if args.lang == "en"
+        else ("заявок", "в очереди", "получены номера")
+    )
     for trace in traces:
         print(f"\n{trace['title']}")
         for step in trace["steps"]:
-            print(f"{step['label']:<29} заявок {step['orders']} | "
-                  f"в очереди {step['pending']} | получены номера {step['received']}")
+            print(f"{step['label']:<29} {orders} {step['orders']} | "
+                  f"{pending} {step['pending']} | {received} {step['received']}")
 
 
 if __name__ == "__main__":

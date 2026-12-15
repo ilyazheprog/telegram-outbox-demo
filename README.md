@@ -6,7 +6,7 @@
 
 A customer taps Confirm twice. In a different incident, the bot delivers a notification but never receives the acknowledgment. Both can look like duplicate orders. This Python example lets you inspect the SQLite state after each step and see where a duplicate can still occur.
 
-[Read the walkthrough](https://ilyazheprog.com/en/blog/telegram-bots) · [Interactive demo in Russian](https://ilyazheprog.com/blog/telegram-bots#outbox)
+[Read the walkthrough](https://ilyazheprog.com/en/blog/telegram-bots) · [Try all four scenarios](https://ilyazheprog.com/en/blog/telegram-bots#outbox)
 
 ## Run offline
 
@@ -15,15 +15,15 @@ Use Python 3.10+ with the standard sqlite3 module. Each scenario creates a tempo
 ```sh
 git clone https://github.com/ilyazheprog/telegram-outbox-demo.git
 cd telegram-outbox-demo
-python3 demo.py
+python3 demo.py --lang en
 python3 -m unittest -v
 ```
 
-Run a specific scenario or export all traces as JSON.
+Use `--lang en` for English in the terminal and JSON export. Omitting it keeps the original Russian output. The IDs and counters are the same in both languages.
 
 ```sh
-python3 demo.py --scenario lost
-python3 demo.py --json
+python3 demo.py --lang en --scenario lost
+python3 demo.py --lang en --json
 ```
 
 | Scenario | What happens | Orders | IDs received |
